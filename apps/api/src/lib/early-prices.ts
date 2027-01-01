@@ -8,6 +8,7 @@ import {
 import { eligibleForScoring } from "./matching.js";
 import { iso, type Memory } from "./memory.js";
 import { MAX_PRICE_SYMBOLS, MAX_LOOKBACK_MINUTES, type MinuteBar } from "./minute-bars.js";
+import { closedForHoliday } from "./session-holidays.js";
 import { developingNews } from "./stories.js";
 import type { Mapping } from "./scoring.js";
 
@@ -21,6 +22,8 @@ type Check = NonNullable<Memory["price_checks"]>[number];
 export function sessionMinute(now: number) {
   const day = new Date(now).getUTCDay();
   if (day === 0 || day === 6) return -1;
+  // A scheduled full-day closure is not a session either, so no stock request is spent on it.
+  if (closedForHoliday(now)) return -1;
   const time = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
     hourCycle: "h23",
