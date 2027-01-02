@@ -1,29 +1,44 @@
 import { createHash } from "node:crypto";
 import type { Report } from "@rarebird/contracts";
 import { EDGAR_SOURCE, filingStocks } from "./providers/edgar.js";
-import { developingHeadline, groupStories, withSources } from "./stories.js";
+import { developingHeadline, groupStories, headlineText, withSources } from "./stories.js";
 import { RETENTION_MS, iso } from "./memory.js";
 import { matchStocks, reviewedCandidates } from "./company-matcher.js";
 // Shared company rules live in company-matcher.ts so the playground can run them locally.
 export { matchStocks, companySearchTerm } from "./company-matcher.js";
 
-export function headlineKey(title: string, publisher = "") {
-  let value = title.normalize("NFKC").toLowerCase().trim();
+function stripAttribution(title: string, publisher: string) {
+  let value = title.toLowerCase().trim();
   if (publisher && value.endsWith(publisher.toLowerCase()))
     value = value.slice(0, -publisher.length).replace(/\s*[-–—|]\s*$/, "");
   return value
     .replace(/\s+by (?:reuters|associated press|afp|bloomberg)$/, "")
-    .replace(/^(?:breaking(?: news)?|just in|flash|update\s*\d+)\s*[:|–—-]\s*/, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/^(?:breaking(?: news)?|just in|flash|update\s*\d+)\s*[:|–—-]\s*/, "");
+}
+
+export function headlineKey(title: string, publisher = "") {
+  // Retain units and decimal points before comparing publisher rewrites.
+  return stripAttribution(headlineText(title), publisher)
+    .replace(/\.(?!\d)|\$(?=[a-z])/g, " ")
+    .replace(/[^\p{L}\p{N}\p{Sc}%.]+/gu, " ")
     .trim();
 }
 // Two filings can have identical item summaries but different accession numbers.
 export const reportKey = (r: Pick<Report, "title" | "source" | "url">) =>
   r.source === EDGAR_SOURCE ? "edgar:" + r.url : headlineKey(r.title, r.source);
-export const mappingId = (r: Report, id: string) =>
-  createHash("sha256")
-    .update(JSON.stringify([reportKey(r), id]))
+
+export function mappingId(r: Report, id: string) {
+  // Keep the original reservation key so upgrading cannot retry previously paid work.
+  const key =
+    r.source === EDGAR_SOURCE
+      ? reportKey(r)
+      : stripAttribution(r.title.normalize("NFKC"), r.source)
+          .replace(/[^\p{L}\p{N}]+/gu, " ")
+          .trim();
+  return createHash("sha256")
+    .update(JSON.stringify([key, id]))
     .digest("hex");
+}
 export function makeReport(
   title: string,
   url: string,
@@ -138,6 +153,7 @@ export const eligibleForScoring = (r: Report, now: number) =>
     ));
 export function deduplicate(previous: Report[], incoming: Report[]) {
   const rows = new Map<string, Report>();
+  const seenIds = new Set<string>();
   for (const report of [...previous, ...incoming].sort(
     (a, b) =>
       Date.parse(a.first_seen_at) - Date.parse(b.first_seen_at) ||
@@ -145,8 +161,18 @@ export function deduplicate(previous: Report[], incoming: Report[]) {
   )) {
     const key = JSON.stringify([reportKey(report), [...report.candidates].sort()]),
       old = rows.get(key);
-    if (!old) rows.set(key, report);
-    else
+    if (!old) {
+      // A cached "$25K" used the same ID as "25K". Preserve the original and its price checks.
+      const id = seenIds.has(report.id)
+        ? "r_" +
+          createHash("sha256")
+            .update("units:" + key)
+            .digest("hex")
+            .slice(0, 24)
+        : report.id;
+      seenIds.add(id);
+      rows.set(key, id === report.id ? report : { ...report, id });
+    } else
       rows.set(key, {
         ...withSources(old, report),
         scores: { ...report.scores, ...old.scores },

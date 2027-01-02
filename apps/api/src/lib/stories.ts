@@ -103,19 +103,104 @@ const distinctions = [
   /\b(?:recall\w*)\b/,
   /\b(?:acqui\w*|takeover|buyout)\b/,
 ];
+// GBp means pence. Preserve that distinction before folding case in either matching pass.
+export function headlineText(title: string) {
+  return title.normalize("NFKC").replace(/(?:\b|(?<=\d[kKmMbB]?))GBp(?=\b|\d)/g, "GBX");
+}
+
+function expandThousands(token: string, amount: string, offset: number, text: string) {
+  const after = text.slice(offset + token.length);
+  // A separate K can begin a product name or grade level, as in "25 K-12 schools".
+  if (/\sk$/.test(token) && /^\p{Pd}\w/u.test(after)) return token;
+  if (token.endsWith("k") && !/\p{Sc}/u.test(text[offset - 1] ?? "")) {
+    // Look only a few words ahead for the product, allowing e.g. "4K Ultra-HD gaming TVs".
+    if (
+      /^(?:[248]|16)$/.test(amount) &&
+      /^(?:[\s-]+(?!(?:with|for|over|in|of|to|and)\b)[a-z0-9]+){0,4}[\s-]+(?:uhd|hdr|monitors?|projectors?|cameras?|displays?|screens?|tvs?|televisions?|video)\b/.test(
+        after,
+      )
+    )
+      return token;
+    if (
+      /^(?:9|10|14|18|22|24)$/.test(amount) &&
+      /^[\s-]+(?:white |rose |yellow )?gold\b/.test(after)
+    )
+      return token;
+    if (
+      amount === "401" &&
+      /^(?:$|[\s-]+(?:for|changes?|limits?|rules?|options?|employer|plans?|accounts?|benefits?|contributions?|match(?:es|ing)?|retirement|savings|withdrawals?|rollovers?|balances?|investments?|fees?)\b)/.test(
+        after,
+      )
+    )
+      return token;
+    if (
+      (amount === "8" || amount === "10") &&
+      /^\s+(?:with (?:the )?sec|(?:annual )?(?:filings?|reports?))\b/.test(after)
+    )
+      return token;
+  }
+  // Shift the decimal before converting so 1.001K is exactly 1,001.
+  const count = Number(amount + "e3");
+  return Number.isSafeInteger(count) ? String(count) : amount + "k";
+}
+
+// Accept a unit only next to an amount. Keep the currency even if it has no familiar symbol.
+const currencyAliases = new Map([
+  ["usd", "$"],
+  ["us$", "$"],
+  ["eur", "€"],
+  ["gbp", "£"],
+  ["inr", "₹"],
+  ["jpy", "¥"],
+  ["yen", "¥"],
+  ["rupee", "₹"],
+  ["rupees", "₹"],
+  ["pence", "gbx¤"],
+  ["cad", "c$"],
+  ["ca$", "c$"],
+  ["aud", "a$"],
+  ["au$", "a$"],
+]);
+const currencyCodes = new Set([...Intl.supportedValuesOf("currency"), "GBX"]);
+function currencyName(word: string) {
+  // Mark other uppercase ISO codes with the generic currency sign in the fingerprint only.
+  // Checking case first prevents words such as "all" from becoming currency codes.
+  return currencyAliases.get(word.toLowerCase()) ?? (currencyCodes.has(word) ? word + "¤" : word);
+}
+
 function fingerprint(row: Report) {
-  const text = row.title
+  const text = headlineText(row.title)
+    .replace(
+      /\b(?:[a-z]{3}|(?:us|ca|au)\$)(?=\s*\.?\d)|(?<=\d(?:\s*(?:[kmb]|thousand|million|billion|mn|bn))?\s*)(?:[a-z]{3}|pence|rupees?)\b/gi,
+      currencyName,
+    )
     .toLowerCase()
-    .normalize("NFKC")
-    .replace(/\((?:(?:nasdaq|nyse):\s*)?[a-z.]{1,6}\)/g, " ")
     .replace(/^(?:breaking(?: news)?|just in|flash|update\s*\d+)\s*[:|–—-]\s*/, "")
-    .replace(/(\d),(?=\d{3}\b)/g, "$1")
-    .replace(/\b(?:usd|us\$)\s*|\$\s*/g, "$")
+    .replace(/\b(?:(us|canadian|australian) )?dollars?\b/g, (_, country) =>
+      country === "canadian" ? "c$" : country === "australian" ? "a$" : "$",
+    )
+    .replace(/(\d),(?=\d{3}k?(?:\b|[a-z]{1,3}\p{Sc}))/gu, "$1")
+    .replace(/(\p{Sc})\s+(?=\.?\d)/gu, "$1")
+    .replace(/(?<!\d)\.(?=\d)/g, "0.")
     .replace(/(\d)\s*(?:billion|bn|b)\b/g, "$1b")
     .replace(/(\d)\s*(?:million|mn|m)\b/g, "$1m")
+    // Move the unit in "25 K USD" without moving the next price in "2026 $25K".
+    .replace(
+      /(\d+(?:\.\d+)?(?:\s*(?:[mbk]|thousand))?)\s*([a-z]{1,2}\$|[a-z]{3}¤|\p{Sc})(?!\.?\d)/gu,
+      "$2$1",
+    )
+    .replace(/\bform (8|10)k\b/g, "form $1-k")
+    .replace(/(?<!\w)((?:\d*\.)?\d+)\s*(?:thousand|k)\b/g, expandThousands)
+    .replace(/\b(8|10)-k\b/g, "$1k")
+    .replace(/\b401\(k\)/g, "401k")
+    .replace(/\((?:(?:nasdaq|nyse):\s*)?[a-z.]{1,6}\)/g, " ")
     .replace(/(\d)\s*(?:percent\b|%)/g, "$1%")
     .replace(/\b20\d\d (?=(?:stock )?(?:rally|gains|losses)\b)/g, "");
-  const numbers = (text.match(/[$£€]?\d+(?:\.\d+)?[mb%]?/g) ?? []).sort().join(",");
+  const numbers = (
+    text.match(/(?:\b[a-z]{1,2}\$|[a-z]{3}¤|\p{Sc})?\d+(?:\.\d+)?(?:[mb%]|k\b)?/gu) ?? []
+  )
+    .sort()
+    .join(",");
   const legal = /\b(?:ruling|court win|reprieve|verdict|judgment)\b/.test(text);
   const subject = text.match(
     /\b(?:patent|antitrust|fraud|tax|privacy|opioid|copyright|trademark|employment)\b/,

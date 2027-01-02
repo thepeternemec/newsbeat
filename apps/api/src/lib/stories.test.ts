@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { STOCKS, type Report, DEVELOPING_NEWS_MS } from "@rarebird/contracts";
-import { deduplicate } from "./matching.js";
+import { deduplicate, makeReport, mappingId } from "./matching.js";
 import { buildFeed } from "./signals.js";
 import { EDGAR_SOURCE } from "./providers/edgar.js";
 import { emptyMemory, iso, pruneMemory } from "./memory.js";
@@ -50,6 +50,227 @@ test("rewritten reports keep the first story, alternate publishers and stable ti
     0,
   );
 });
+test("recall counts keep their scale when publishers abbreviate thousands", () => {
+  const lead = story("Ford recalls 25K trucks over faulty brakes", "Motor Wire", 30);
+  const copy = story("Ford recalls 25,000 trucks over faulty brakes", "Morning Post", 20);
+  const smaller = story("Ford recalls 25 trucks over faulty brakes", "City News", 10);
+  const grouped = deduplicate([lead], [copy, smaller]);
+  assert.deepEqual(
+    grouped.map((row) => row.id),
+    [smaller.id, lead.id],
+  );
+  assert.deepEqual(
+    grouped[1]!.also_reported_by?.map((row) => row.id),
+    [copy.id],
+  );
+});
+test("thousands match the full count without rounding", () => {
+  for (const [amount, count] of [
+    ["1.001 thousand", "1,001"],
+    [".5K", "500"],
+    ["1,000K", "1,000,000"],
+  ] as const) {
+    const a = story(`Ford recalls ${amount} trucks over faulty brakes`, "Wire");
+    const b = story(`Ford recalls ${count} trucks over faulty brakes`, "Daily");
+    assert.equal(deduplicate([a], [b]).length, 1, amount);
+  }
+});
+test("currency markers stay with the amount when publishers abbreviate thousands", () => {
+  for (const [a, b, expected] of [
+    ["25K USD in", "$25,000 in", 1],
+    ["25K USD in", "25,000", 2],
+    ["£ 1.5k in", "£1,500 in", 1],
+    ["£ 1.5k in", "€ 1,500 in", 2],
+    ["25K EUR in", "€25,000 in", 1],
+    ["25K GBP in", "£25,000 in", 1],
+    ["25K EUR in", "25,000", 2],
+  ] as const) {
+    const lead = story(`Ford announces ${a} retention bonuses for plant workers`, "Wire");
+    const copy = story(`Ford announces ${b} retention bonuses for plant workers`, "Daily");
+    assert.equal(deduplicate([lead], [copy]).length, expected, a);
+  }
+});
+test("CAD is still a word outside an amount", () => {
+  const a = story("Ford launches CAD training for vehicle engineers", "Wire");
+  const b = story("Ford launches safety training for vehicle engineers", "Daily");
+  assert.equal(deduplicate([a], [b]).length, 2);
+});
+test("equal numbers in different currencies stay separate", () => {
+  const bonus = (amount: string, source: string) =>
+    story(`Ford announces ${amount} in retention bonuses for plant workers`, source);
+  for (const [a, b, count] of [
+    ["C$25K", "US$25,000", 2],
+    ["A$25K", "C$25,000", 2],
+    ["HK$25K", "$25,000", 2],
+    ["¥25K", "₹25,000", 2],
+    ["C$25K", "25,000 CAD", 1],
+    ["AUD 25K", "A$25,000", 1],
+    ["C$25K", "25,000CAD", 1],
+    ["US$25K", "$25,000", 1],
+  ] as const) {
+    assert.equal(deduplicate([bonus(a, "Wire")], [bonus(b, "Daily")]).length, count, a);
+  }
+});
+test("retirement rules and annual filings keep their labels", () => {
+  for (const [a, b] of [
+    ["401k rules", "401(k) rules"],
+    ["annual 10K filing", "annual 10-K filing"],
+  ] as const) {
+    const lead = story(`Ford revises employee disclosures in ${a}`, "Wire");
+    const copy = story(`Ford revises employee disclosures in ${b}`, "Daily");
+    assert.equal(deduplicate([lead], [copy]).length, 1, a);
+  }
+});
+test("a publisher's Form 8K is a filing, not a quantity", () => {
+  const lead = story("Ford discloses factory closure in Form 8K filing", "Wire");
+  const copy = story("Ford discloses factory closure in Form 8-K filing", "Daily");
+  assert.equal(deduplicate([lead], [copy]).length, 1);
+});
+test("a separate K in K-Cup or K-12 does not multiply the preceding count", () => {
+  const lead = story(
+    "Amazon recalls 25 K-Cup coffee makers over faulty cables",
+    "Wire",
+    10,
+    "AMZN",
+  );
+  const other = story("Amazon recalls 25,000 coffee makers over faulty cables", "Daily", 5, "AMZN");
+  assert.equal(deduplicate([lead], [other]).length, 2);
+
+  const schools = (n: string, source: string) =>
+    story(`Apple signs contracts with ${n} K-12 schools for classroom devices`, source, 10, "AAPL");
+  const compact = schools("25K", "Wire");
+  assert.equal(deduplicate([compact], [schools("25,000", "Post")]).length, 1);
+  assert.equal(deduplicate([compact], [schools("25", "Daily")]).length, 2);
+});
+test("K in a display resolution or retirement plan is not a quantity", () => {
+  for (const [a, b, expected] of [
+    ["4K monitors", "4,000 monitors", 2],
+    ["4K-compatible monitors", "4,000 compatible monitors", 2],
+    ["8K UHD monitors", "8,000 UHD monitors", 2],
+    ["4K trucks", "4,000 trucks", 1],
+    ["401K trucks", "401,000 trucks", 1],
+  ] as const) {
+    const first = story(`Ford recalls ${a} over faulty power cables`, "Wire");
+    const second = story(`Ford recalls ${b} over faulty power cables`, "Daily");
+    assert.equal(deduplicate([first], [second]).length, expected, a);
+  }
+  const benefits = story("Ford cuts 401k benefits for plant workers", "Wire");
+  const rewrite = story("Ford cuts 401(k) benefits for plant workers", "Daily");
+  assert.equal(deduplicate([benefits], [rewrite]).length, 1);
+  const plan = story("Ford raises employee 401(k) contributions", "Wire");
+  const copy = story("Ford raises employee 401k contributions", "Daily");
+  const count = story("Ford raises employee 401,000 contributions", "Post");
+  assert.equal(deduplicate([plan], [copy]).length, 1);
+  assert.equal(deduplicate([copy], [count]).length, 2);
+});
+test("a product description or retirement plan can include K without specifying a count", () => {
+  for (const [a, b, expected] of [
+    ["4K projectors", "4,000 projectors", 2],
+    ["4K security cameras", "4,000 security cameras", 2],
+    ["4K Ultra HD televisions", "4,000 Ultra HD televisions", 2],
+    ["4K OLED monitors", "4,000 OLED monitors", 2],
+    ["$4K OLED monitors", "$4,000 OLED monitors", 1],
+    ["14K gold necklaces", "14,000 gold necklaces", 2],
+  ] as const) {
+    const lead = story("Retailer recalls " + a + " after safety complaints", "Wire");
+    const copy = story("Retailer recalls " + b + " after safety complaints", "Daily");
+    assert.equal(deduplicate([lead], [copy]).length, expected, a);
+  }
+  const plan = story("Ford changes employee 401k retirement plans", "Wire");
+  const copy = story("Ford changes employee 401(k) retirement plans", "Daily");
+  const count = story("Ford changes employee 401,000 retirement plans", "Post");
+  assert.equal(deduplicate([plan], [copy]).length, 1);
+  assert.equal(deduplicate([plan], [count]).length, 2);
+});
+for (const [first, second, groups] of [
+  ["4K gaming monitors", "4,000 gaming monitors", 2],
+  ["4K 120Hz monitors", "4,000 120Hz monitors", 2],
+  ["10K annual report", "10-K annual report", 1],
+  ["401k changes", "401,000 changes", 2],
+  ["25 million USD", "25 million GBP", 2],
+  ["25 million USD", "$25m", 1],
+  ["25 billion GBP", "£25bn", 1],
+  ["4K Ultra-HD TVs", "4,000 Ultra-HD TVs", 2],
+  ["4K gaming monitors", "4 gaming monitors", 2],
+  ["$4K gaming monitors", "$4,000 gaming monitors", 1],
+  ["401k for employees", "401(k) for employees", 1],
+  ["401k limits", "401,000 limits", 2],
+  ["10K with SEC", "10-K with SEC", 1],
+  ["10K filing", "10-K filing", 1],
+  ["10K trucks", "10,000 trucks", 1],
+  ["25K JPY in retention bonuses", "25,000 retention bonuses", 2],
+  ["25K INR", "25,000", 2],
+  ["25K GBp", "25,000", 2],
+  ["25K dollars", "25,000", 2],
+  ["25K dollars", "$25,000", 1],
+  ["25 thousand USD", "$25,000", 1],
+  ["1.5 K USD", "$1,500", 1],
+  ["25 K CAD", "25,000CAD", 1],
+  ["25 thousand dollars", "25,000", 2],
+  ["25KCAD", "C$25,000", 1],
+  ["25KCHF", "CHF 25,000", 1],
+  ["25K GBp", "25,000 pence", 1],
+  ["25K yen", "25,000", 2],
+  ["25K rupees", "25,000", 2],
+  ["25K Australian dollars", "25,000 US dollars", 2],
+  ["25K INR", "₹25,000", 1],
+  ["JPY 25K", "25,000 JPY", 1],
+  ["25K GBp", "25,000 GBP", 2],
+  ["25K CHF", "25,000", 2],
+  ["25K CHF", "CHF 25,000", 1],
+  ["25K GBp", "25,000 GBX", 1],
+  ["25K CAD", "25,000CAD", 1],
+  ["all 4K trucks", "all 4,000 trucks", 1],
+  ["4K trucks with defective displays", "4,000 trucks with defective displays", 1],
+  ["25K JPY", "25,000 INR", 2],
+  ["$.5 million", "$5 million", 2],
+  ["$1,500", "$1.500", 2],
+] as const) {
+  test(`grouping keeps the units in “${first}” and “${second}”`, () => {
+    const a = story(`Ford announces ${first} for plant workers`, "Wire");
+    const b = story(`Ford announces ${second} for plant workers`, "Daily");
+    assert.equal(deduplicate([a], [b]).length, groups);
+    assert.equal(deduplicate([b], [a]).length, groups);
+  });
+}
+
+test("a more precise story key does not reset a previous scoring reservation", () => {
+  const prior = story("Ford raises funding by $1.5 million");
+  const stock = prior.candidates[0]!;
+  // The old reservation key folded currency signs and decimal punctuation into spaces.
+  const legacy = story("ford raises funding by 1 5 million");
+  assert.equal(mappingId(prior, stock), mappingId(legacy, stock));
+});
+
+test("a cached price headline and a new count keep separate IDs across refreshes", () => {
+  // The earlier key discarded the dollar sign, giving both headlines the same ID.
+  const prior = story("Ford announces $25K in bonuses for factory workers", "Wire", 20);
+  const count = {
+    ...story("Ford announces 25K in bonuses for factory workers", "Daily", 10),
+    id: prior.id,
+  };
+  const grouped = deduplicate([prior], [count]);
+  assert.equal(grouped.length, 2);
+  assert.equal(new Set(grouped.map((row) => row.id)).size, 2);
+  assert.equal(grouped.find((row) => row.title === prior.title)?.id, prior.id);
+  assert.deepEqual(deduplicate(grouped, [count]), grouped);
+});
+
+test("exact matches keep monetary units and percentages before grouping rewrites", () => {
+  const amounts = ["$25K", "€25K", "25K", "25K GBp", "25K GBP", "25%", "25"];
+  const reports = amounts.map((amount, index) =>
+    makeReport(
+      `Ford announces ${amount} in retention bonuses for plant workers`,
+      "https://example.test/" + index,
+      "Wire " + index,
+      iso(now - 60_000),
+      now,
+    )!,
+  );
+  assert.equal(new Set(reports.map((row) => row.id)).size, amounts.length);
+  assert.equal(deduplicate([], reports).length, amounts.length);
+});
+
 test("different wording and price formats can describe one ruling", () => {
   const facts = story(
     "Moderna secures $1.3bn reprieve in Covid vaccine patent dispute",
