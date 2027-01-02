@@ -880,7 +880,10 @@ button.live-toggle:hover {
   display: grid;
   grid-template-columns: minmax(0, 2.24fr) minmax(344px, 1fr);
   grid-template-rows:
-    max(245px, 59dvh - 88px - var(--board-top, 0px) - var(--screen-height, 0px))
+    max(
+      245px,
+      59dvh - 88px - var(--board-top, 0px) - var(--screen-height, 0px) - var(--tape-height, 0px)
+    )
     max(216px, 41dvh - 58px - var(--board-bottom, 0px));
   gap: var(--gutter);
 }
@@ -1686,7 +1689,10 @@ body:has(.story-sheet[open]) {
 @media (min-width: 981px) and (max-height: 815px) {
   .terminal-grid:not(.unpopulated) {
     grid-template-rows:
-      max(217px, 59dvh - 105px - var(--board-top, 0px) - var(--screen-height, 0px))
+      max(
+        217px,
+        59dvh - 105px - var(--board-top, 0px) - var(--screen-height, 0px) - var(--tape-height, 0px)
+      )
       max(209px, 41dvh - 41px - var(--board-bottom, 0px));
   }
   .wire {
@@ -2365,5 +2371,219 @@ body:has(.story-sheet[open]) {
   }
   .plot-readout b {
     font-size: 12px;
+  }
+}
+
+/* Price context stays on the same UTC clock as the wire. */
+.price-tape {
+  background: #02080c;
+  grid-template-columns: 113px minmax(0, 1fr) auto;
+}
+.price-tape .board-label {
+  background: linear-gradient(#164559, #0d2937);
+}
+.price-tape .board-items .tape-quote {
+  display: grid;
+  align-content: center;
+  align-items: baseline;
+  text-align: left;
+  grid-template-columns: auto auto;
+  gap: 3px 14px;
+  min-height: 42px;
+  padding: 4px 11px;
+  flex: none;
+  border-right: 1px solid var(--line);
+  scroll-snap-align: start;
+  font: 14px/1.05 var(--mono);
+  text-decoration: none;
+  color: var(--ink);
+}
+.price-tape .tape-quote:only-child {
+  grid-template-columns: repeat(4, auto);
+  gap: 12px;
+}
+.price-tape .tape-quote:hover {
+  background: #142a40;
+}
+.tape-quote b,
+.price-row b {
+  color: var(--blue);
+}
+.tape-quote time,
+.tape-quote small,
+.trade-status {
+  color: var(--muted);
+  font: 12px/1 var(--mono);
+}
+.tape-quote time,
+.tape-quote > span:nth-child(2) {
+  text-align: right;
+}
+.tape-quote .minute-move {
+  font-size: 12px;
+}
+.minute-move {
+  white-space: nowrap;
+  color: var(--ink);
+}
+.minute-move[data-direction="up"] {
+  color: var(--green);
+}
+.minute-move[data-direction="down"] {
+  color: #ff6868;
+}
+.minute-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 12px/1.4 var(--mono);
+  color: var(--muted);
+}
+.range-rule {
+  background: var(--key-edge);
+  width: clamp(35px, 5vw, 75px);
+  height: 3px;
+  position: relative;
+  margin: 0 2px;
+}
+.range-rule i {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 9px;
+  background: var(--key);
+  transform: translateX(-50%);
+}
+.price-row[data-current="false"],
+.price-tape .tape-quote[data-current="false"] {
+  color: var(--muted);
+}
+.trade-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: normal;
+  min-height: 42px;
+  padding-inline: 9px;
+}
+.trade-status button,
+.trade-toggle,
+.prices-toggle {
+  background: var(--chrome);
+  color: var(--blue);
+  padding-inline: 8px;
+  border: 1px solid var(--key-edge);
+  font: 12px var(--ui);
+}
+.prices-toggle {
+  margin-left: auto;
+  height: 24px;
+}
+.prices-toggle + .all-tickers {
+  margin-left: 0;
+}
+.prices-toggle[aria-pressed="true"],
+.trade-toggle[aria-pressed="true"] {
+  background: var(--warm);
+  color: var(--key);
+  border-color: var(--accent);
+}
+.price-row {
+  display: grid;
+  grid-template-columns:
+    minmax(46px, 1fr) minmax(76px, 1.4fr) minmax(62px, 1.2fr) minmax(32px, 0.8fr)
+    minmax(44px, 1fr);
+  align-items: center;
+  width: 100%;
+  gap: 4px;
+  text-align: right;
+  padding-inline: 8px;
+  font: 13px/1.2 var(--mono);
+  white-space: nowrap;
+}
+.price-row :first-child {
+  text-align: left;
+}
+.price-row small,
+.price-row time {
+  font-size: 12px;
+  color: var(--muted);
+}
+button.price-row {
+  border-bottom: 1px solid var(--rule);
+  min-height: var(--row-size);
+}
+button.price-row:hover {
+  background: var(--warm);
+}
+button.price-row[aria-pressed="true"] {
+  background: var(--active);
+}
+.prices-empty {
+  padding: 16px;
+  font: 14px/1.4 var(--text);
+}
+.prices-empty strong {
+  color: var(--key);
+}
+.prices-empty p {
+  color: var(--muted);
+  margin: 6px 0;
+}
+.prices-empty a {
+  color: var(--blue);
+}
+@media (min-width: 981px) {
+  .wire:has(.price-tape) {
+    --tape-height: 49px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .last-sale {
+    animation: trade-print 0.55s ease-out;
+  }
+  @keyframes trade-print {
+    from {
+      background: #275563;
+      color: #fff;
+    }
+  }
+}
+@media (max-width: 720px) {
+  .price-tape {
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+  }
+  .price-tape .board-items .tape-quote,
+  .price-tape .tape-quote:only-child {
+    grid-template-columns: auto auto;
+    min-height: 44px;
+    gap: 4px 8px;
+    padding-inline: 8px;
+  }
+  .trade-toggle {
+    white-space: normal;
+    max-width: 58px;
+    padding-inline: 5px;
+  }
+  .price-row {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  button.price-row {
+    min-height: 44px;
+  }
+  .prices-toggle {
+    min-height: 34px;
+  }
+}
+@container (max-width:360px) {
+  .company-monitor .term-bar {
+    gap: 4px;
+  }
+  .company-monitor .prices-toggle {
+    padding-inline: 5px;
+  }
+  .company-monitor .term-bar:has(.all-tickers) .panel-count {
+    display: none;
   }
 }

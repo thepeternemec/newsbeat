@@ -39,18 +39,20 @@ export const ReportSchema = StorySource.extend({
   scores: z.record(JudgmentSchema),
 });
 export type Report = z.infer<typeof ReportSchema>;
+const price = z.number().finite().positive();
 export const QuoteSchema = z.object({
   beat_id: z.string(),
   symbol: z.string(),
-  price: z.number().finite().positive(),
+  price,
   observed_at: timestamp,
   collected_at: timestamp,
   provider: z.literal("alpaca"),
   source_url: z.string().url(),
   kind: z.enum(["trade", "minute_close", "daily_close"]),
   feed: z.enum(["iex", "sip"]),
-  prior_close: z.number().finite().positive().nullable(),
+  prior_close: price.nullable(),
   change_percent: z.number().finite().nullable(),
+  minute: z.object({ previous_close: price.optional(), high: price, low: price }).optional(),
 });
 export type Quote = z.infer<typeof QuoteSchema>;
 export const MINUTE_QUOTE_FRESH_MS = 3 * NEWS_INTERVAL_MS;

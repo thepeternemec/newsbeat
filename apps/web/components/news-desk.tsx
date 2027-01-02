@@ -5,7 +5,7 @@ import Activity from "./terminal-activity";
 import PaneShortcuts from "./pane-shortcuts";
 import HeadlineTape from "./headline-tape";
 import { Icon } from "./icons";
-import { currentQuote, price, quoteIndex } from "./stock-observation";
+import { currentQuote, price, quoteIndex, MinuteMove, MinuteRange } from "./stock-observation";
 import { usePublishedFeed } from "./use-published-feed";
 import { wireState } from "./wire-status";
 import { LastScreen } from "./last-screen";
@@ -333,7 +333,8 @@ export default function NewsDesk() {
             {scopedQuote && (
               <>
                 {" "}
-                · {price(scopedQuote)} ·{" "}
+                · {price(scopedQuote)}{" "}
+                {currentQuote(scopedQuote, now) && <MinuteMove quote={scopedQuote} />} ·{" "}
                 {currentQuote(scopedQuote, now) ? "Observed" : "Last observed"}{" "}
                 {time(scopedQuote.observed_at)} · Alpaca {scopedQuote.feed.toUpperCase()}
               </>
@@ -449,6 +450,9 @@ export default function NewsDesk() {
                   <>
                     <div className="observation-value">
                       <strong>{price(current.market.quote)}</strong>
+                      {currentQuote(current.market.quote, now) && (
+                        <MinuteMove quote={current.market.quote} />
+                      )}
                       {current.market.reaction_percent !== null && current.market.baseline_price ? (
                         <span>
                           Pre-report{" "}
@@ -472,6 +476,9 @@ export default function NewsDesk() {
                       Alpaca · {current.market.quote.feed.toUpperCase()} ·{" "}
                       {current.market.quote.kind.replaceAll("_", " ")}
                     </p>
+                    {currentQuote(current.market.quote, now) && (
+                      <MinuteRange quote={current.market.quote} />
+                    )}
                     {current.market.reaction_percent !== null && (
                       <p>
                         Measured reaction{" "}

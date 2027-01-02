@@ -1350,6 +1350,80 @@ test("checking manually retains current stories and reports only genuine additio
   expect(reads).toBe(3);
 });
 
+test("the price tape ranks minute moves and filters stories without opening another feed", async ({
+  page,
+}) => {
+  await page.clock.install({ time: NOW });
+  const ford = makeReport(
+    "Ford recalls trucks after a safety review",
+    "https://example.test/ford-prices",
+    "Motor Report",
+    iso(NOW - 180_000),
+    NOW - 120_000,
+  )!;
+  const snapshot = feed(ford);
+  const aapl = snapshot.quotes![0]!;
+  aapl.minute = { previous_close: 200.1, low: 200.01, high: 200.35 };
+  snapshot.quotes!.push({
+    ...aapl,
+    beat_id: ford.candidates[0]!,
+    symbol: "F",
+    price: 12.25,
+    minute: { previous_close: 12.5, high: 12.55, low: 12.2 },
+  });
+  let reads = 0;
+  await page.route("**/api/**", (route) => {
+    reads++;
+    return route.fulfill({ json: snapshot });
+  });
+  await page.goto("/");
+  const tape = page.locator(".price-tape .tape-quote");
+  await expect(tape).toHaveCount(2);
+  await expect(tape.first()).toContainText("$12.25");
+  await expect(tape.first()).toContainText("-2.00% 1m");
+  await expect(tape.last()).toContainText("+0.05% 1m");
+  await expect(tape.last()).not.toContainText("+0.60%");
+  await tape.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tape.last()).toBeFocused();
+  await tape.first().click();
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText(ford.title);
+  await page.getByRole("article").getByRole("button", { name: ford.title, exact: true }).click();
+  const detail = page.locator(".story-detail:visible");
+  await expect(detail.locator(".minute-range")).toContainText("$12.20");
+  await expect(detail.locator(".minute-range")).toContainText("$12.55");
+  if (page.viewportSize()!.width <= 720)
+    await page.getByRole("button", { name: "Close story" }).click();
+  await page.locator(".prices-toggle").click();
+  const prices = page.locator("button.price-row");
+  await expect(prices.first()).toContainText("-2.00%");
+  await prices.first().click();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await page.clock.fastForward(180_100);
+  await expect(tape.first()).toContainText("Last");
+  await expect(page.locator(".price-row .minute-move")).toHaveCount(0);
+  await fits(page);
+  expect(reads).toBe(1);
+});
+
+test("a price without an adjacent bar has no one-minute change and a mismatched quote stays hidden", async ({
+  page,
+}) => {
+  const snapshot = feed();
+  snapshot.signals = [];
+  snapshot.quotes![0]!.minute = { low: 199, high: 205 };
+  snapshot.quotes!.push({ ...snapshot.quotes![0]!, symbol: "NVDA", price: 1234 });
+  await page.route("**/api/feed**", (route) => route.fulfill({ json: snapshot }));
+  await page.goto("/");
+  const tape = page.locator(".price-tape");
+  await expect(tape).toContainText("AAPL");
+  await expect(tape).toContainText("1m close");
+  await expect(tape).not.toContainText("%");
+  await expect(tape).not.toContainText("NVDA");
+  await fits(page);
+});
+
 test("early watches lead fresh unscored stories without changing chronological order or fetching quotes", async ({
   page,
 }) => {

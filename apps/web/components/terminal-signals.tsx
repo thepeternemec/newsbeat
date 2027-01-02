@@ -37,7 +37,7 @@ function rankTopics(reports: Report[], topics: Map<string, string>, at: number) 
   };
 }
 
-function Strip({ label, children }: { label: string; children: ReactNode }) {
+export function Strip({ label, children }: { label: string; children: ReactNode }) {
   const rail = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   useLayoutEffect(() => {
@@ -64,7 +64,10 @@ function Strip({ label, children }: { label: string; children: ReactNode }) {
           className="board-items"
           onKeyDown={(event) => {
             if (
-              !(event.target instanceof HTMLButtonElement) ||
+              !(
+                event.target instanceof HTMLButtonElement ||
+                event.target instanceof HTMLAnchorElement
+              ) ||
               event.altKey ||
               event.metaKey ||
               event.ctrlKey
@@ -77,7 +80,7 @@ function Strip({ label, children }: { label: string; children: ReactNode }) {
                 : event.key === "ArrowLeft"
                   ? item.previousElementSibling
                   : null;
-            if (next instanceof HTMLButtonElement) {
+            if (next instanceof HTMLButtonElement || next instanceof HTMLAnchorElement) {
               event.preventDefault();
               next.focus();
             }

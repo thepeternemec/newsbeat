@@ -30,6 +30,12 @@ Matching uses company names, distinctive aliases and explicit ticker contexts. F
 
 The news worker uses only public news. The full operator path can add one bounded Alpaca stock snapshot request for up to eighty mentioned companies. Each quote preserves its provider, feed, instrument, original observation time and collection time. An old daily close never acquires the current collection time as its observation time.
 
+### Price displays
+
+The terminal and company monitor use the published quotes already in the feed. A scheduled minute close can include `minute.high`, `minute.low` and `minute.previous_close`. The latter requires an adjacent bar for the same ticker and feed exactly 60 seconds earlier. The terminal sorts fresh quotes by absolute close-to-close move and marks stale prices as last observations. The daily close, one-minute move and pre-report reaction have separate baselines. No additional market request or AI review runs when readers filter prices.
+
+An optional [local trade tape](DEVELOPMENT.md#local-trade-tape) operates separately. When explicitly configured outside Vercel, the loopback route `/api/local/trades` serves only same-origin tabs. The server owns the fixed symbol list and one authenticated Alpaca WebSocket. It sends at most one update per second over server-sent events and discards invalid, old and out-of-order trades. These ticks never enter published data or the signal selector.
+
 ## TypeSafe AI
 
 The preserved transport validates all requested answers, ranges, returned keys and duplicate JSON members. It runs only with a committed reservation. An operator batch contains at most four report/company pairs and six questions per pair. Novel, concrete reports from the last two hours enter the scoring queue first.

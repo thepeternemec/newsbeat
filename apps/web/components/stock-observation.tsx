@@ -6,7 +6,47 @@ const usd = new Intl.NumberFormat("en-US", {
   currency: "USD",
   maximumFractionDigits: 4,
 });
-export const price = (quote: Quote) => usd.format(quote.price);
+export const dollars = (value: number) => usd.format(value);
+export const price = (quote: Quote) => dollars(quote.price);
+
+// A close-to-close move is independent of the news baseline and the prior trading day.
+export function minuteChange(q: Quote) {
+  const prior = q.kind === "minute_close" && q.minute?.previous_close;
+  if (!prior) return null;
+  const change = (q.price / prior - 1) * 100;
+  return Number.isFinite(change) ? change : null;
+}
+
+export function MinuteMove({ quote, compact = false }: { quote: Quote; compact?: boolean }) {
+  const move = minuteChange(quote);
+  if (move === null) return null;
+  const tiny = move !== 0 && Math.abs(move) < 0.005;
+  return (
+    <span className="minute-move" data-direction={move > 0 ? "up" : move < 0 ? "down" : "flat"}>
+      {tiny ? (move > 0 ? "+<0.01%" : "−<0.01%") : reaction(move)}
+      {!compact && " 1m"}
+    </span>
+  );
+}
+
+export function MinuteRange({ quote }: { quote: Quote }) {
+  if (quote.kind !== "minute_close" || !quote.minute) return null;
+  const { high, low } = quote.minute;
+  if (quote.price < low || quote.price > high) return null;
+  return (
+    <span className="minute-range">
+      1m range {dollars(low)}
+      {high !== low && (
+        <>
+          <span className="range-rule" aria-hidden="true">
+            <i style={{ left: (100 * (quote.price - low)) / (high - low) + "%" }} />
+          </span>
+          {dollars(high)}
+        </>
+      )}
+    </span>
+  );
+}
 export const reaction = (value: number) => (value > 0 ? "+" : "") + value.toFixed(2) + "%";
 export const currentQuote = (q: Quote, now: number) => {
   const age = now - Date.parse(q.observed_at);
@@ -77,6 +117,7 @@ export function StockObservation({ quote, now }: { quote: Quote; now: number }) 
       <b>
         {quote.symbol} {price(quote)}
       </b>
+      {current && <MinuteMove quote={quote} />}
       <span>
         {current ? "Observed" : "Last observed"}{" "}
         <time dateTime={quote.observed_at}>{quote.observed_at.slice(11, 19)} UTC</time>
@@ -84,6 +125,7 @@ export function StockObservation({ quote, now }: { quote: Quote; now: number }) 
       <span>
         Alpaca · {quote.feed.toUpperCase()} {quote.kind.replaceAll("_", " ")}
       </span>
+      {current && <MinuteRange quote={quote} />}
     </div>
   );
 }

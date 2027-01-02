@@ -28,6 +28,21 @@ Stock quotes require `ALPACA_API_KEY` and `ALPACA_SECRET_KEY`. The existing `APC
 
 Enable TypeSafe only when intended. Set `TYPESAFE_API_KEY`, `NEWSBEAT_SCORING_ENABLED=true` and the selected `TYPESAFE_MODEL`. The default model is the preserved `jev-1.14.0`. The core validates the provider's original output. Model availability depends on the operator's account. Daily limits default to 144 questions and 12 calls, including failures and unresolved reservations.
 
+## Local trade tape
+
+For a personal watchlist, use an existing [Alpaca stock data stream](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data). Keep your key and secret in the root `.env.local` as `ALPACA_API_KEY` and `ALPACA_SECRET_KEY`. Add up to 12 uppercase symbols from the stock catalog.
+
+```dotenv
+NEWSBEAT_LIVE_SYMBOLS=AAPL,MSFT,NVDA
+NEWSBEAT_STOCK_FEED=iex
+```
+
+Choose the feed your account can access. IEX covers trades on that exchange. Use `sip` only with the corresponding data access. Keep the news and scoring switches off if you only want the trade tape.
+
+Run `npm run dev -- --hostname 127.0.0.1` and open [the local terminal](http://127.0.0.1:3000). Select **Start trades**. The first prices appear when trades arrive. The UI shows the last trade received for each symbol each second, with UTC timestamps. A trade disappears after 60 seconds. Select a symbol to open research or **Stop trades** to return to the news prices. If a connection fails, check your credentials and feed access before retrying.
+
+Local tabs share one connection per server process. Hiding or pausing a tab releases its subscription. The last disconnect closes the connection. The local stream writes nothing to storage and never requests AI review. Vercel deployments use the existing scheduled prices only.
+
 ## Vercel
 
 Set the Vercel root directory to `apps/web`. Use `cd ../.. && npm ci` for the install command. The checked-in [Vercel configuration](../apps/web/vercel.json) builds from the workspace root with `cd ../.. && npm run build`.

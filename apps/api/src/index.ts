@@ -8,11 +8,13 @@ import {
   DEVELOPING_NEWS_MS,
 } from "@rarebird/contracts";
 import { readMemory, readCacheUntil } from "./lib/blob-memory.js";
+import { liveTrades } from "./lib/live-trades.js";
 import { buildFeed } from "./lib/signals.js";
 import { collectionEnabled, scoringEnabled } from "./lib/refresh.js";
 import type { Memory } from "./lib/memory.js";
 export { runRefresh, refreshMemory } from "./lib/refresh.js";
 export { storageFailure } from "./lib/blob-memory.js";
+export { liveTradesEnabled } from "./lib/live-trades.js";
 export { buildFeed } from "./lib/signals.js";
 
 export function createApi(options: { read?: () => Promise<Memory>; clock?: () => number } = {}) {
@@ -48,6 +50,15 @@ export function createApi(options: { read?: () => Promise<Memory>; clock?: () =>
       .slice(0, 10)
       .map(({ beat_id, ticker, label }) => ({ beat_id, ticker, label }));
     return c.json({ stocks: matches });
+  });
+  app.get("/local/trades", (c) => {
+    const body = liveTrades(c.req.raw);
+    if (!body) return c.notFound();
+    return c.body(body, 200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    });
   });
   app.get("/feed", async (c) => {
     const symbol = c.req.query("symbol")?.trim().toUpperCase();

@@ -15,6 +15,7 @@ import { Icon } from "./icons";
 import Activity, { publicationBins } from "./terminal-activity";
 import PaneShortcuts from "./pane-shortcuts";
 import WireStatus from "./wire-status";
+import PriceTape, { CompanyPrices } from "./price-tape";
 import HeadlineTape from "./headline-tape";
 import TerminalSignals, { TOPIC_WINDOW } from "./terminal-signals";
 import { LastScreen } from "./last-screen";
@@ -100,15 +101,20 @@ function recentStories(bins: number[]) {
 
 function Companies({
   companies,
+  quotes,
+  now,
   ticker,
   selected,
   select,
 }: {
   selected?: Report;
   companies: ReturnType<typeof rankCompanies>;
+  quotes: Map<string, Quote>;
+  now: number;
   ticker: string;
   select: (ticker: string) => void;
 }) {
+  const [showPrices, setShowPrices] = useState(false);
   const [sort, setSort] = useState<"count" | "last" | "leads">("leads");
   const rows = useMemo(
     () =>
@@ -131,6 +137,14 @@ function Companies({
           Company monitor
         </h2>
         <span className="panel-count">{pad(companies.length)}</span>
+        <button
+          type="button"
+          className="prices-toggle"
+          aria-pressed={showPrices}
+          onClick={() => setShowPrices(!showPrices)}
+        >
+          Prices
+        </button>
         {ticker && (
           <button className="all-tickers" onClick={() => select("")}>
             Show all
@@ -138,75 +152,87 @@ function Companies({
         )}
       </div>
       <div className="company-scroll">
-        <div className="issuer-row terminal-labels">
-          <span>Ticker</span>
-          <span>Company</span>
-          <span className="recent-news" title="Stories per 10 minutes over the last 3 hours">
-            3h<span> news</span>
-          </span>
-          <button
-            type="button"
-            aria-label="Rank by developing stories"
-            aria-pressed={sort === "leads"}
-            title="Developing stories · past 90 minutes"
-            onClick={() => setSort("leads")}
-          >
-            Dev{sort === "leads" && " ▼"}
-          </button>
-          <button
-            type="button"
-            aria-label="Rank by story count"
-            aria-pressed={sort === "count"}
-            onClick={() => setSort("count")}
-          >
-            Total{sort === "count" && " ▼"}
-          </button>
-          <button
-            type="button"
-            aria-label="Rank by last publication"
-            aria-pressed={sort === "last"}
-            onClick={() => setSort("last")}
-          >
-            UTC{sort === "last" && " ▼"}
-          </button>
-        </div>
-        {rows.map(({ stock: s, count, last, bins, leads }) => (
-          <button
-            type="button"
-            className="issuer-row"
-            data-related={selected?.candidates.includes(s.beat_id)}
-            key={s.beat_id}
-            aria-pressed={ticker === s.ticker}
-            onClick={() => select(ticker === s.ticker ? "" : s.ticker)}
-            title={ticker === s.ticker ? "Clear company filter" : "Filter headlines to " + s.label}
-          >
-            <strong>{s.ticker}</strong>
-            <span>{s.label}</span>
-            <svg
-              className="recent-news"
-              viewBox="0 0 90 18"
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={recentStories(bins)}
-            >
-              <path d="M0 17.5H90" stroke="var(--line)" strokeDasharray="4 1" />
-              <path
-                stroke="currentColor"
-                strokeWidth="4"
-                d={bins
-                  .map((n, i) =>
-                    n ? "M" + (i * 5 + 2) + " 18v-" + Math.max(1, (18 * n) / peak) : "",
-                  )
-                  .join("")}
-              />
-            </svg>
-            <span className="issuer-leads" data-active={leads > 0} title={leads + " developing"}>
-              {leads || "–"}
-            </span>
-            <span className="issue-count">{count}</span>
-            <span title={stamp(last)}>{last.slice(11, 16)}</span>
-          </button>
-        ))}
+        {showPrices ? (
+          <CompanyPrices quotes={quotes} now={now} ticker={ticker} select={select} />
+        ) : (
+          <>
+            <div className="issuer-row terminal-labels">
+              <span>Ticker</span>
+              <span>Company</span>
+              <span className="recent-news" title="Stories per 10 minutes over the last 3 hours">
+                3h<span> news</span>
+              </span>
+              <button
+                type="button"
+                aria-label="Rank by developing stories"
+                aria-pressed={sort === "leads"}
+                title="Developing stories · past 90 minutes"
+                onClick={() => setSort("leads")}
+              >
+                Dev{sort === "leads" && " ▼"}
+              </button>
+              <button
+                type="button"
+                aria-label="Rank by story count"
+                aria-pressed={sort === "count"}
+                onClick={() => setSort("count")}
+              >
+                Total{sort === "count" && " ▼"}
+              </button>
+              <button
+                type="button"
+                aria-label="Rank by last publication"
+                aria-pressed={sort === "last"}
+                onClick={() => setSort("last")}
+              >
+                UTC{sort === "last" && " ▼"}
+              </button>
+            </div>
+            {rows.map(({ stock: s, count, last, bins, leads }) => (
+              <button
+                type="button"
+                className="issuer-row"
+                data-related={selected?.candidates.includes(s.beat_id)}
+                key={s.beat_id}
+                aria-pressed={ticker === s.ticker}
+                onClick={() => select(ticker === s.ticker ? "" : s.ticker)}
+                title={
+                  ticker === s.ticker ? "Clear company filter" : "Filter headlines to " + s.label
+                }
+              >
+                <strong>{s.ticker}</strong>
+                <span>{s.label}</span>
+                <svg
+                  className="recent-news"
+                  viewBox="0 0 90 18"
+                  preserveAspectRatio="none"
+                  role="img"
+                  aria-label={recentStories(bins)}
+                >
+                  <path d="M0 17.5H90" stroke="var(--line)" strokeDasharray="4 1" />
+                  <path
+                    stroke="currentColor"
+                    strokeWidth="4"
+                    d={bins
+                      .map((n, i) =>
+                        n ? "M" + (i * 5 + 2) + " 18v-" + Math.max(1, (18 * n) / peak) : "",
+                      )
+                      .join("")}
+                  />
+                </svg>
+                <span
+                  className="issuer-leads"
+                  data-active={leads > 0}
+                  title={leads + " developing"}
+                >
+                  {leads || "–"}
+                </span>
+                <span className="issue-count">{count}</span>
+                <span title={stamp(last)}>{last.slice(11, 16)}</span>
+              </button>
+            ))}
+          </>
+        )}
       </div>
     </section>
   );
@@ -540,7 +566,7 @@ function Detail({
 // Touch tablets and landscape phones place the inline detail pane below the wire.
 const readerQuery = "(max-width: 720px), (max-width: 980px) and (pointer: coarse)";
 
-export default function MarketFeed() {
+export default function MarketFeed({ localTrades = false }: { localTrades?: boolean }) {
   const wire = usePublishedFeed(null, true, true);
   const { feed, published, available, loading, failed, limited, now, refresh, lastAutomatic } =
     wire;
@@ -777,6 +803,10 @@ export default function MarketFeed() {
       ),
     [topic, matches, topics, at, earlyOnly, watchIds],
   );
+  const shownQuotes = useMemo(() => {
+    const ids = new Set(companies.map((row) => row.stock.beat_id));
+    return new Map([...quotes].filter(([id]) => ids.has(id)));
+  }, [companies, quotes]);
   const byTicker = useMemo(
     () =>
       ticker
@@ -1034,6 +1064,17 @@ export default function MarketFeed() {
         </form>
         <WireStatus {...wire} note={updateNote} />
       </div>
+      <PriceTape
+        quotes={shownQuotes}
+        ticker={ticker}
+        select={(symbol) => {
+          setTicker(symbol);
+          changeFilter();
+        }}
+        now={now}
+        local={localTrades}
+        paused={wire.paused || wire.offline}
+      />
       {initialLoad ? (
         <div className="tape-loading" aria-hidden="true">
           <Icon name="activity" size={16} /> Connecting…
@@ -1325,6 +1366,8 @@ export default function MarketFeed() {
             <aside className="terminal-sidebar" aria-label="Edition overview">
               <Companies
                 companies={companies}
+                quotes={shownQuotes}
+                now={now}
                 selected={active}
                 ticker={ticker}
                 select={(s) => {

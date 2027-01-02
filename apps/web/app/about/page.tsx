@@ -154,6 +154,22 @@ export default function About() {
             </h2>
             <dl>
               <div>
+                <dt>Stock prices</dt>
+                <dd>
+                  Select a price to filter headlines or choose Prices in the company monitor to rank
+                  the largest one-minute moves. The tape uses Alpaca observations for stocks with
+                  developing news. IEX covers one exchange. Times are UTC.
+                </dd>
+              </div>
+              <div>
+                <dt>One-minute move</dt>
+                <dd>
+                  The percentage compares consecutive minute closes. A gap leaves it blank. The
+                  range marks the close between that minute’s low and high. Older prices appear as
+                  last observations.
+                </dd>
+              </div>
+              <div>
                 <dt>Baseline</dt>
                 <dd>
                   The last one-minute close at or before publication, up to three minutes earlier.

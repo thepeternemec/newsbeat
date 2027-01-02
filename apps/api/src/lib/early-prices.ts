@@ -210,6 +210,7 @@ export function applyPrices(
       screen.missing_quote++;
       continue;
     }
+    const previous = bars.at(-2);
     const quote: Quote = {
       beat_id: stockId,
       symbol,
@@ -222,6 +223,11 @@ export function applyPrices(
       feed,
       prior_close: null,
       change_percent: null,
+      minute: {
+        high: latest.high,
+        low: latest.low,
+        ...(previous?.end === latest.end - MINUTE && { previous_close: previous.close }),
+      },
     };
     quotes[stockId] = quote;
     const check = measure(report, quote, bars, prior);

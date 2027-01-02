@@ -16,7 +16,7 @@ const page = z.object({
   next_page_token: z.null().optional(),
 });
 
-function credentials() {
+export function credentials() {
   const key = process.env.ALPACA_API_KEY?.trim() || process.env.APCA_API_KEY_ID?.trim();
   const secret = process.env.ALPACA_SECRET_KEY?.trim() || process.env.APCA_API_SECRET_KEY?.trim();
   return key && secret ? { "APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret } : null;
