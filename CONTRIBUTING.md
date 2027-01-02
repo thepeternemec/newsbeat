@@ -11,7 +11,7 @@ Open the [playground](https://news-beat.vercel.app/playground) and try these fic
 | Apple raises guidance after strong iPhone sales      | `AAPL`         |
 | Apple juice maker raises guidance after strong sales | None           |
 
-Try changing a few words. If a match surprises you, [send a fictional example](https://github.com/thepeternemec/newsbeat/issues/new?template=headline_example.yml) with the ticker you expected or “none”. A contributor can turn it into a test. No coding experience needed.
+Change a few words and select **Match headline**. Enter the tickers you expected, or choose **No stock**. If the result surprises you, select **Copy report** and paste it into a [headline issue](https://github.com/thepeternemec/newsbeat/issues/new?template=headline_example.yml). If the result looks right, [add a test](#add-a-test-from-your-browser). Nothing is posted automatically.
 
 For a [bug in the live feed](https://github.com/thepeternemec/newsbeat/issues/new?template=bug_report.yml), include the public link and the time you saw it with a time zone. Leave out credentials, private snapshots and full articles. [Report security issues privately](SECURITY.md).
 
@@ -29,9 +29,9 @@ Browse [all good first issues](https://github.com/thepeternemec/newsbeat/issues?
 
 ## Add a test from your browser
 
-1. [Edit the list of examples](https://github.com/thepeternemec/newsbeat/edit/main/examples/headlines.json) on GitHub. Copy an entry, give it a new fictional headline and list the tickers it should match. Use `[]` for no match. [See the format](examples/README.md#add-a-matching-example).
-2. Propose the change from your fork. Open a pull request and explain which mistake your example guards against. GitHub Actions checks your example with the same matcher that runs in the playground.
-3. If the example exposes a bug, keep the expected result, share it in a [headline issue](https://github.com/thepeternemec/newsbeat/issues/new?template=headline_example.yml) and link your draft pull request. Someone else can work on the fix with you.
+1. Try a new fictional headline in the [playground](https://news-beat.vercel.app/playground). When the result matches your expectation, select **Copy test**. [See the format](examples/README.md#add-a-matching-example).
+2. [Edit the examples on GitHub](https://github.com/thepeternemec/newsbeat/edit/main/examples/headlines.json). Add a comma after the last object, then paste your test on a new line before the closing `]`. If someone already added a similar case, explain what yours tests differently.
+3. Propose the change from your fork. Open a pull request and explain which mistake your example guards against. GitHub Actions checks your example with the same matcher that runs in the playground.
 
 ## Run locally
 

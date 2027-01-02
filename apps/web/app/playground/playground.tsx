@@ -1,9 +1,110 @@
 "use client";
 
 import { useState } from "react";
+import { STOCKS } from "@rarebird/contracts";
 import { matchStocks } from "@rarebird/api/matcher";
 
 type Example = { headline: string; expected: string[] };
+
+const symbols = new Set(STOCKS.map(({ ticker }) => ticker));
+
+function CaseBuilder({ headline, actual }: { headline: string; actual: string[] }) {
+  const [input, setInput] = useState("");
+  const raw = input.trim().toUpperCase();
+  const expected = raw === "NONE" ? [] : raw.split(/[,\s]+/).filter(Boolean);
+  const unknown = expected.find((ticker) => !symbols.has(ticker));
+  const same =
+    expected.length === actual.length && expected.every((ticker) => actual.includes(ticker));
+
+  function help() {
+    if (!expected.length && raw !== "NONE")
+      return "Enter the tickers you expect or choose No stock.";
+    if (expected.length > 4) return "The matcher returns up to four tickers.";
+    if (new Set(expected).size !== expected.length) return "List each ticker once.";
+    if (unknown) return `Unknown ticker ${unknown}. Check the stock symbol.`;
+  }
+  const hint = help();
+  const draft = same
+    ? JSON.stringify({ headline, expected })
+    : [
+        "Fictional headline",
+        headline,
+        "",
+        "Expected tickers",
+        expected.join(", ") || "None",
+        "",
+        "Observed tickers",
+        actual.join(", ") || "None",
+      ].join("\n");
+
+  return (
+    <div className="lab-case">
+      <label className="lab-caption" htmlFor="expected">
+        Expected tickers <span aria-hidden="true">Build a test</span>
+      </label>
+      <div className="lab-answer">
+        <input
+          id="expected"
+          placeholder="MSFT, NVDA"
+          spellCheck={false}
+          autoComplete="off"
+          maxLength={70}
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+        />
+        <button type="button" onClick={() => setInput("None")}>
+          No stock
+        </button>
+      </div>
+      <p role="status" aria-label="Test result">
+        {hint ??
+          (same
+            ? "Matches. Put a comma after the last example on GitHub and paste your test before the closing ]."
+            : "Mismatch. Paste this report into the GitHub issue form.")}
+      </p>
+      {!hint && <Draft key={draft} text={draft} test={same} />}
+    </div>
+  );
+}
+
+function Draft({ text, test }: { text: string; test: boolean }) {
+  const [status, setStatus] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Copied");
+    } catch {
+      setStatus("Select the text above and copy it manually.");
+    }
+  }
+
+  return (
+    <>
+      <textarea
+        readOnly
+        aria-label={test ? "Test JSON" : "Mismatch report"}
+        rows={test ? 3 : 8}
+        value={text}
+        onFocus={(event) => event.currentTarget.select()}
+      />
+      <div className="lab-answer">
+        <button type="button" onClick={copy}>
+          {test ? "Copy test" : "Copy report"}
+        </button>
+        <a
+          href={
+            test
+              ? "https://github.com/thepeternemec/newsbeat/edit/main/examples/headlines.json"
+              : "https://github.com/thepeternemec/newsbeat/issues/new?template=headline_example.yml"
+          }
+        >
+          {test ? "Edit examples ↗" : "Open issue form ↗"}
+        </a>
+        <span role="status">{status}</span>
+      </div>
+    </>
+  );
+}
 
 export function HeadlineLab({ examples }: { examples: Example[] }) {
   const [text, setText] = useState(examples[0].headline);
@@ -20,8 +121,8 @@ export function HeadlineLab({ examples }: { examples: Example[] }) {
     <section aria-labelledby="match-title">
       <h2 id="match-title">01 / Match a headline</h2>
       <p>
-        Type a fictional headline or select an example. The feed’s company matcher runs in your
-        browser.
+        Try a fictional headline. Compare the result with your own tickers to make a test or report
+        a mix-up. Your draft stays in this browser.
       </p>
       <form
         onSubmit={(event) => {
@@ -64,6 +165,18 @@ export function HeadlineLab({ examples }: { examples: Example[] }) {
           </div>
         </div>
       </form>
+      {submitted &&
+        (examples.some(({ headline }) => headline.toLowerCase() === text.trim().toLowerCase()) ? (
+          <p className="lab-known">
+            Already in the examples. Change the headline to try a new case.
+          </p>
+        ) : (
+          <CaseBuilder
+            key={text}
+            headline={text.trim()}
+            actual={matches.map((stock) => stock.ticker)}
+          />
+        ))}
       <div className="lab-caption">
         Try an example <span>Expected</span>
       </div>

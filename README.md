@@ -17,7 +17,7 @@
   <a href="#quickstart">Quickstart</a> ·
   <a href="https://news-beat.vercel.app/developers">Feed API</a> ·
   <a href="docs/README.md">Developer guide</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="#help-improve-one-story">Contribute</a>
 </p>
 
 **NewsBeat is an open-source stock news terminal.** Follow a story from the publisher’s timestamp to the moment NewsBeat first saw it. When prices are available, see how far the stock moved from its pre-news price, including spikes that reversed.
@@ -112,8 +112,12 @@ The terminal and the API read the same saved edition. Public reads never trigger
 
 ## Help improve one story
 
-- **Have a tricky headline?** [Submit a fictional example](https://github.com/thepeternemec/newsbeat/issues/new?template=headline_example.yml) with the company you expected. No code needed.
-- **Want to add a test?** [Edit the headline examples on GitHub](https://github.com/thepeternemec/newsbeat/edit/main/examples/headlines.json). Each example runs in CI and appears in the playground once merged and deployed.
+Contributors have already helped NewsBeat [tell Dow futures from Dow Inc](https://github.com/thepeternemec/newsbeat/pull/234), [recognize publisher suffixes](https://github.com/thepeternemec/newsbeat/pull/230) and [check when a stock started moving](https://github.com/thepeternemec/newsbeat/pull/233).
+
+**Try a headline of your own.** Open the [playground](https://news-beat.vercel.app/playground), write a fictional headline, then enter the tickers you expect or choose **No stock**. You can do this even if every starter issue is taken.
+
+- **Wrong company?** Copy the report into a [headline issue](https://github.com/thepeternemec/newsbeat/issues/new?template=headline_example.yml). Tell us which words made the difference.
+- **Correct match?** [Add the test from your browser](CONTRIBUTING.md#add-a-test-from-your-browser). Each example runs in CI and appears in the playground once merged and deployed.
 - **Ready to code?** Start with [issues without an assignee or linked PR](https://github.com/thepeternemec/newsbeat/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee%20-linked%3Apr). Check [open pull requests](https://github.com/thepeternemec/newsbeat/pulls) for work in progress. Follow the [contributing guide](CONTRIBUTING.md) and [code map](docs/README.md#code-map).
 
 Questions and ideas are welcome in [GitHub Discussions](https://github.com/thepeternemec/newsbeat/discussions). For problems with live coverage, [report a feed issue](https://github.com/thepeternemec/newsbeat/issues/new?template=bug_report.yml).

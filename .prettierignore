@@ -9,3 +9,5 @@ test-results/
 package-lock.json
 # Keep the large catalog as one readable company per line.
 packages/contracts/src/stocks.ts
+# Accept plain JSON pasted from the playground. The headline tests check every entry.
+examples/headlines.json

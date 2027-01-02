@@ -32,7 +32,7 @@ Run `npm run --silent demo -- --scenario missing --json` to see the missing reac
 
 ## Add a matching example
 
-The [playground](https://news-beat.vercel.app/playground) and the [matching checks](headlines.test.mjs) both read [headlines.json](headlines.json). Add one object to the array, separating entries with commas.
+The [playground](https://news-beat.vercel.app/playground) and the [matching checks](headlines.test.mjs) both read [headlines.json](headlines.json). Try a fictional headline in the playground and enter the tickers you expect. **Copy test** gives you a JSON object when the result matches. Add it to the array, separating entries with commas. If the result is wrong, [report the mismatch](https://github.com/thepeternemec/newsbeat/issues/new?template=headline_example.yml) with the tickers you expected.
 
 ```json
 { "headline": "Microsoft and NVIDIA expand cloud partnership", "expected": ["MSFT", "NVDA"] }

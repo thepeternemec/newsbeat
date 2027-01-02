@@ -28,8 +28,8 @@ export default function Playground() {
       <section className="lab-contribute" aria-labelledby="contribute-title">
         <h2 id="contribute-title">Help improve NewsBeat</h2>
         <p>
-          Found a company mix-up? Send a fictional headline and the ticker you expected. You can
-          also add a test directly on GitHub.
+          A useful example shows where one word changes the match. Tell us what makes yours tricky.
+          GitHub issues and tests are public, so only share fictional headlines.
         </p>
         <div>
           <a href={repo + "/issues/new?template=headline_example.yml"}>Report a mismatch ↗</a>

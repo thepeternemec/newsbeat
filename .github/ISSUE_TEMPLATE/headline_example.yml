@@ -6,26 +6,23 @@ body:
     attributes:
       value: |
         Try an example in the [playground](https://news-beat.vercel.app/playground) or send one directly. This issue is public. Use a fictional headline and leave out personal details, article text and credentials.
-  - type: input
-    id: headline
+  - type: textarea
+    id: example
     attributes:
-      label: What fictional headline should we test?
-      placeholder: Apple juice maker raises guidance after strong sales
+      label: Headline and company matches
+      description: Paste your playground report here, or type the fictional headline and which stocks you expected. Include the result you saw if you tried it.
+      render: text
+      placeholder: |
+        Fictional headline
+        Apple juice maker raises guidance after strong sales
+
+        Expected tickers
+        None
+
+        Observed tickers
+        AAPL
     validations:
       required: true
-  - type: input
-    id: expected
-    attributes:
-      label: Which stocks should match?
-      description: Enter one or more tickers or company names. Write “none” if no stock should match.
-      placeholder: None
-    validations:
-      required: true
-  - type: input
-    id: observed
-    attributes:
-      label: What did NewsBeat show?
-      description: Leave this blank if you haven't tried the headline yet.
   - type: textarea
     id: reason
     attributes:
