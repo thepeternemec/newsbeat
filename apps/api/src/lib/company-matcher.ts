@@ -65,6 +65,7 @@ const shortForms = new Set([
   "Block",
   "Box",
   "Booking",
+  "Cactus",
   "Carnival",
   "Cummins",
   "Dave",
@@ -73,14 +74,24 @@ const shortForms = new Set([
   "Williams",
   "Fox",
   "Gap",
+  "Interface",
   "Match",
+  "Old Dominion",
   "People",
+  "Ryder",
   "Snap",
   "Target",
 ]);
 const issuerContext = String.raw`(?=(?:['’]s|,)?\s+(?:Inc(?:orporated)?|Corp(?:oration)?|shares|stock|earnings|CEO|CFO|dividend|buyback|revenue|guidance|acquires|reports|announces|(?:raises|cuts|withdraws) (?:its )?(?:guidance|outlook|dividend))\b)`;
 const cumminsRecall = String.raw`(?=\s+recalls?\s+(?:[\d,]+\s+)?(?:diesel\s+)?(?:engines?|trucks?|generators?)\b)`;
+const financialRelease = String.raw`(?=\s+(?:posts?|declares?)\s+(?:[\w-]+\s+){0,4}(?:earnings|revenues?|profits?|dividends?|buybacks?)\b)`;
 const appleProducts = /\b(?:iPhones?|iPads?|macOS|App Store|Tim Cook)\b/i;
+const distinctiveNames = new Map([
+  ["Old Dominion", "Old Dominion Freight"],
+  ["Cactus", "Cactus Wellhead"],
+  ["Ryder", "Ryder System"],
+  ["South State Bank", "SouthState Bank"],
+]);
 function aliasPattern(name: string, label: string) {
   // "on semiconductor capacity" is an ordinary preposition. Legal names,
   // onsemi and explicit ON tickers have their own matches.
@@ -88,13 +99,17 @@ function aliasPattern(name: string, label: string) {
   const literal = escape(name).replace(/ (Inc|Corp|Incorporated|Corporation)$/, ",? $1");
   let suffix = "";
   if (name === label && name !== "Apple" && shortForms.has(name)) {
-    suffix = name === "Cummins" ? `(?:${issuerContext}|${cumminsRecall})` : issuerContext;
+    const contexts = [issuerContext];
+    if (name === "Cummins") contexts.push(cumminsRecall);
+    if (name === "Interface" || distinctiveNames.has(name)) contexts.push(financialRelease);
+    suffix = `(?:${contexts.join("|")})`;
   }
   return new RegExp("\\b" + literal + "\\b" + suffix, "i");
 }
 const aliases = STOCKS.flatMap((stock) => {
-  const fullNames = qualified.get(stock.label) ?? stock.keywords;
-  const names = new Set(fullNames);
+  const names = new Set(qualified.get(stock.label) ?? stock.keywords);
+  const fullName = distinctiveNames.get(stock.label);
+  if (fullName) names.add(fullName);
   if (!qualified.has(stock.label) || shortForms.has(stock.label)) names.add(stock.label);
   return [...names]
     .filter((name) => name.length > 2 && !/^[A-Z0-9]{1,6}$/.test(name))
@@ -151,10 +166,45 @@ function comparisonPeer(title: string, known: Stock[]) {
       return peer;
   }
 }
+// Only expand abbreviated list entries alongside an independently matched issuer.
+const listHint = /\be\.l\.f\.|\b(?:Target|Lithia|UDR|AEP|Spire|SouthState Bank)\b/i;
+const investmentNames = new Map([
+  ["UDR", "UDR"],
+  ["AEP", "AEP"],
+  ["Spire", "SR"],
+]);
+function listedPeers(title: string, known: Stock[]) {
+  const investments = title.match(/\b(?:portfolio in|shares of) ([^:;?!]{1,140}?) pays?\b/i)?.[1];
+  if (investments) {
+    const names = investments.split(/,\s*(?:(?:and|or) )?| (?:and|or) /i);
+    if (known.some((s) => names.includes(s.label)))
+      return names.flatMap((name) => investmentNames.get(name) ?? []);
+  }
+  const peers: string[] = [];
+  function adjacent(alias: RegExp, tickers?: string[]) {
+    if (!alias.test(title)) return false;
+    const join = String.raw`(?:,\s*(?:and )?| and )`;
+    return known.some((s) => {
+      if (tickers && !tickers.includes(s.ticker)) return false;
+      const peer = "\\b" + escape(s.label) + "\\b";
+      return new RegExp(peer + join + alias.source + "|" + alias.source + join + peer, "i").test(
+        title,
+      );
+    });
+  }
+  if (adjacent(/\be\.l\.f\.(?!\w)/i)) peers.push("ELF");
+  if (/\brecalls?\b/i.test(title) && adjacent(/(?<!price )\bTarget\b/i, ["AMZN", "WMT", "COST"]))
+    peers.push("TGT");
+  if (adjacent(/\bLithia\b(?! Springs\b)/i, ["AN", "KMX"])) peers.push("LAD");
+  return peers;
+}
 // People in leadership headlines can share the names of listed companies.
 // Keep issuers elsewhere in the headline and all explicit ticker references.
 const boardAppointee =
   /\b(?:appoints?|elects?|names?|nominates?|hires?)\s+(?!(?:\w+ )?(?:technologies|inc|corp|corporation|group)\b)[\p{L}’'.-]+(?:\s+[\p{L}’'.-]+){1,3}(?=\s+(?:to (?:the |its )?(?:board|audit committee)|as (?:new |its )?(?:CEO|CFO|president|director|chair\w*|chief|head|VP))\b)/iu;
+// A worker's personal filing does not establish a filing by their employer.
+const personalFiling =
+  /\b[\w&.’'-]+\s+(?:employee|worker)\b(?=(?: (?:from|in|of) [\p{L}.-]+(?: [\p{L}.-]+){0,3})? files? for (?:chapter (?:7|13)|(?:personal )?bankruptcy)\b)/iu;
 export function matchStocks(title: string): Stock[] {
   const matches = new Map<string, Stock>();
   for (const match of title.matchAll(
@@ -174,6 +224,11 @@ export function matchStocks(title: string): Stock[] {
   // tickers, other companies and the original reporting intact.
   let remaining = title
     .replace(boardAppointee, " ")
+    .replace(personalFiling, " ")
+    .replace(
+      /\bOld Dominion(?= (?:announces|reports|shares)\b.{0,45}\b(?:football|basketball|baseball|soccer|roster|coach|concert|tour|album)\b)/gi,
+      " ",
+    )
     .replace(/\bC[ .-]+Spire\b/gi, " ")
     .replace(/\b(?:Eaton Vance|Noble Yeats)\b/gi, " ")
     .replace(/\bCoca[- ]Cola (?:HBC|Europacific Partners|FEMSA|Bottling)\b/gi, " ")
@@ -276,6 +331,12 @@ export function matchStocks(title: string): Stock[] {
     const stock = symbols.get(match[1]!);
     if (stock) matches.set(stock.beat_id, stock);
   }
+  if (matches.size && matches.size < 4 && listHint.test(title)) {
+    for (const ticker of listedPeers(title, [...matches.values()])) {
+      const stock = symbols.get(ticker);
+      if (stock) matches.set(stock.beat_id, stock);
+    }
+  }
   const result = [...matches.values()];
   if (result.length && result.length < 4 && comparison.test(title)) {
     const peer = comparisonPeer(title, result);
@@ -286,8 +347,13 @@ export function matchStocks(title: string): Stock[] {
 
 // Published editions can include ambiguous aliases from earlier rule versions.
 export function reviewedCandidates(title: string, candidates: string[]) {
-  const paired = comparison.test(title);
-  if (!paired && !boardAppointee.test(title) && !candidates.some((id) => reviewIds.has(id))) {
+  const paired = comparison.test(title) || listHint.test(title);
+  if (
+    !paired &&
+    !boardAppointee.test(title) &&
+    !personalFiling.test(title) &&
+    !candidates.some((id) => reviewIds.has(id))
+  ) {
     return null;
   }
   const valid = new Set(matchStocks(title).map((s) => s.beat_id));

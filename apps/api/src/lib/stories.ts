@@ -90,18 +90,19 @@ const stop = new Set(
 );
 // Keep status and direction separate even when every other word agrees.
 const distinctions = [
-  /\b(?:deny|denies|denied|not|no|never|rejects?|blocks?|against|loses?|lost|fails?)\b/,
+  /\b(?:deny|denies|denied|not|no|never|reject(?:s|ed)?|block(?:s|ed)?|against|loses?|lost|fails?)\b/,
   /\b(?:raises?|increases?|lifts?|raised|hikes?|boosts? (?:dividend|guidance|outlook))\b/,
   /\b(?:cuts?|lowers?|slashes?|reduces?|lowered)\b/,
   /\b(?:expands?|expanded|widens?|extends? recall)\b/,
   /\b(?:completes?|closes|closed|completed|finalizes?|approv\w*)\b/,
-  /\b(?:considers?|explores?|in talks|may|could|eyes|hints?|plans?|potential|proposes?|seeks?)\b/,
+  /\b(?:considers?|explores?|in talks|may|could|eyes|hints?|plans?|potential|propos(?:e[sd]?|al)|seeks?)\b/,
   /\b(?:sues?|lawsuits?|sued|legal action)\b/,
   /\b(?:appeals?|overturn\w*|dismiss\w*|revers\w*)\b/,
   /\b(?:settles?|settlement|settled)\b/,
   /\b(?:investigat\w*|probes?)\b/,
   /\b(?:recall\w*)\b/,
   /\b(?:acqui\w*|takeover|buyout)\b/,
+  /\b(?:cancel\w*|terminat\w*|revok\w*|revocation|withdraw\w*|rescind\w*|suspend\w*|halt\w*)\b/,
 ];
 // GBp means pence. Preserve that distinction before folding case in either matching pass.
 export function headlineText(title: string) {
@@ -168,7 +169,63 @@ function currencyName(word: string) {
   return currencyAliases.get(word.toLowerCase()) ?? (currencyCodes.has(word) ? word + "¤" : word);
 }
 
-function fingerprint(row: Report) {
+const agencyName =
+  /\b(?:pentagon|nasa|usaf|army|navy|air force|defense department|department of defense)\b/g;
+const monthName =
+  /\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b/;
+const contractTerms = new Set(
+  "contract deal bid award awarded win won worth value reach up no sole source face question".split(
+    " ",
+  ),
+);
+
+// A publisher may omit a figure from a short headline. Only allow that for
+// specific events, with exact issuer sets and short publication windows.
+function rewriteContext(text: string, terms: Set<string>, numbers: string, issuers: number) {
+  const singleAmount = !numbers || /^\p{Sc}\d+(?:\.\d+)?[mb]?$/u.test(numbers);
+  if (singleAmount && /\b(?:contract|deal)\b/.test(text)) {
+    const agencies = text.match(agencyName);
+    const direct = /\b(?:no[- ]bid|sole[- ]source)\b/.test(text);
+    if (agencies?.length === 1 && (direct || (numbers && /\baward(?:s|ed)?\b/.test(text)))) {
+      // "No-bid" describes procurement, and "could reach" qualifies the ceiling.
+      // Preserve actual denials, proposals, other project names and later updates.
+      const stage = text.replace(/\b(?:no[- ]bid|could reach(?= \p{Sc}\d))\b/gu, "");
+      if (
+        distinctions.some((p) => p.test(stage)) ||
+        /\b(?:delay\w*|renew\w*|extend\w*|extension|second|another|additional)\b/.test(stage)
+      )
+        return;
+      const agency = agencies[0]!.split(" ");
+      const scope = [...terms].filter((word) => !contractTerms.has(word) && !agency.includes(word));
+      return { key: "award:" + agencies[0] + ":" + scope.sort().join(" "), minutes: 60, direct };
+    }
+  }
+  if (
+    issuers >= 3 &&
+    terms.has("expand") &&
+    (!numbers || /^20\d\d$/.test(numbers)) &&
+    !/\b(?:may|might|could|will|consider\w*|plan to)\b/.test(text) &&
+    /\bexpand(?:s|ed)? (?:growth plans?|despite (?:market|economic) headwinds)\b/.test(text) &&
+    [...terms].every((t) => /^(?:expand|growth|plan|despite|market|economic|headwind)$/.test(t))
+  )
+    return { key: "growth", minutes: 5 };
+  if (singleAmount && /\b(?:topped|largest|biggest)\b/.test(text) && /\blosses\b/.test(text)) {
+    const month = text.match(monthName)?.[0];
+    // Keep an incident name such as "Spring Festival", omitting a repeated
+    // issuer or the optional "Day" suffix in holiday coverage.
+    const incident = text
+      .replace(/ day (?=(?:hack|attack|breach)\b)/g, " ")
+      .match(/(?:[\p{L}]+ ){1,2}(?=(?:hack|attack|breach)\b)/u)?.[0]
+      .trim()
+      .split(" ")
+      .filter((word) => terms.has(word.replace(/s$/, "")))
+      .join(" ");
+    if (month && incident && !distinctions.some((p) => p.test(text.replace(month, ""))))
+      return { key: "loss:" + month + ":" + incident, minutes: 10 };
+  }
+}
+
+function fingerprint(row: Pick<Report, "title" | "candidates" | "published_at">) {
   const text = headlineText(row.title)
     .replace(
       /\b(?:[a-z]{3}|(?:us|ca|au)\$)(?=\s*\.?\d)|(?<=\d(?:\s*(?:[kmb]|thousand|million|billion|mn|bn))?\s*)(?:[a-z]{3}|pence|rupees?)\b/gi,
@@ -176,6 +233,16 @@ function fingerprint(row: Report) {
     )
     .toLowerCase()
     .replace(/^(?:breaking(?: news)?|just in|flash|update\s*\d+)\s*[:|–—-]\s*/, "")
+    // A syndicator's trailing comparison count describes coverage, not the transaction.
+    .replace(/:\s*\d+ outlets compared\s*$/, "")
+    .replace(
+      /\b(?:agrees|moves) to acquire (?:a )?controlling (?:stake|interest) in (?:the )?/,
+      "acquire controlling stake in ",
+    )
+    .replace(
+      /\bacquire controlling stake in parent company of (.+)$/,
+      "acquire controlling stake in $1 owner",
+    )
     .replace(/\b(?:(us|canadian|australian) )?dollars?\b/g, (_, country) =>
       country === "canadian" ? "c$" : country === "australian" ? "a$" : "$",
     )
@@ -206,9 +273,15 @@ function fingerprint(row: Report) {
     /\b(?:patent|antitrust|fraud|tax|privacy|opioid|copyright|trademark|employment)\b/,
   )?.[0];
   const stage = distinctions.map((p) => Number(p.test(text))).join("");
-  const key = [...row.candidates].sort().join(",") + "|" + stage + "|" + numbers + "|" + legal;
+  const issuers = [...row.candidates].sort().join(",");
   const terms = new Set<string>();
-  const subjectText = text.replace(/\bto (?:boost|close|expand|improve|help)\b.*$/, "");
+  let subjectText = text.replace(/\bto (?:boost|close|expand|improve|help)\b.*$/, "");
+  // Compare the award itself, keeping project names. Test all numbers and
+  // status words against the full headline, including an explainer's subtitle.
+  if (/\b(?:no[- ]bid|sole[- ]source)\b/.test(text))
+    subjectText = subjectText
+      .replace(/^what is (?:the )?/, "")
+      .replace(/(?:[:?]\s*(?:what|how|why)\b|, and it\b|\bprecedes\b).*$/, "");
   for (const word of subjectText.match(/[\p{L}]{2,}/gu) ?? []) {
     if (stop.has(word) || row.candidates.some((id) => companyWords.get(id)?.has(word))) continue;
     const term = word
@@ -232,8 +305,12 @@ function fingerprint(row: Report) {
       continue;
     terms.add(term);
   }
+  const context =
+    !legal && !subject ? rewriteContext(text, terms, numbers, row.candidates.length) : undefined;
   return {
-    key,
+    key: issuers + "|" + (context?.key ?? stage + "|" + numbers + "|" + legal),
+    context,
+    numbers,
     terms,
     at: Date.parse(row.published_at),
     legalAmount: legal && /[$£€]\d/.test(numbers),
@@ -242,9 +319,27 @@ function fingerprint(row: Report) {
 }
 
 type Signature = ReturnType<typeof fingerprint>;
+// A headline without a value must not bridge two conflicting values. Carry
+// forward only corroborating facts, without changing the original headline.
+function includeDetail(lead: Signature, detail: Signature) {
+  if (!lead.context || lead.key !== detail.key) return;
+  lead.numbers ||= detail.numbers;
+  if (detail.context?.direct) lead.context.direct = true;
+}
+
 function sameDevelopment(a: Signature, b: Signature) {
   const distance = Math.abs(a.at - b.at);
   if (distance > 6 * 3600_000) return false;
+  if (a.context && b.context) {
+    if (distance > a.context.minutes * 60_000) return false;
+    if (a.numbers && b.numbers && a.numbers !== b.numbers) return false;
+    // A generic award needs the same amount. An unpriced story needs the same method.
+    if (a.context.direct === false || b.context.direct === false)
+      return !!a.numbers && a.numbers === b.numbers;
+    if (a.context.key.startsWith("loss:"))
+      return [...a.terms].filter((t) => b.terms.has(t)).length >= 4;
+    return true;
+  }
   // A specific monetary ruling is often rewritten as a price recap or a question.
   if (a.subject && b.subject && a.subject !== b.subject) return false;
   if (a.legalAmount && distance <= 2 * 3600_000) return true;
@@ -265,8 +360,8 @@ function sameDevelopment(a: Signature, b: Signature) {
   return common >= 5 && common / larger >= 0.9;
 }
 
-// Only compare a bounded number of representatives within an exact issuer,
-// numeric-fact and stage bucket. Do this at collection, never per page view.
+// Only compare a bounded number of representatives for the same issuers
+// and event. Do this at collection, never per page view.
 export function groupStories(rows: Report[]) {
   const groups = new Map<string, { signature: Signature; index: number }[]>();
   // An alternate publisher may syndicate the same article again several hours later.
@@ -284,6 +379,10 @@ export function groupStories(rows: Report[]) {
       continue;
     }
     const signature = fingerprint(report);
+    if (signature.context && (!signature.numbers || signature.context.direct === false)) {
+      for (const copy of report.also_reported_by ?? [])
+        includeDetail(signature, fingerprint({ ...copy, candidates: report.candidates }));
+    }
     const bucket = groups.get(signature.key) ?? [];
     const match = scored
       ? undefined
@@ -300,6 +399,7 @@ export function groupStories(rows: Report[]) {
     if (match) {
       const lead = result[match.index]!;
       result[match.index] = withSources(lead, report);
+      includeDetail(match.signature, signature);
     } else {
       bucket.unshift({ signature, index: result.length });
       if (bucket.length > 12) bucket.pop();

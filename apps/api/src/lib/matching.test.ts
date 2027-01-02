@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { STOCKS } from "@rarebird/contracts";
 import { isCompanyNews, matchStocks, makeReport, screenPriorReports } from "./matching.js";
 
 const tickers = (title: string) => matchStocks(title).map((stock) => stock.ticker);
@@ -28,6 +29,15 @@ test("people, other businesses and ordinary words are not the listed issuers", (
     ],
     ["F", "Harrison Ford signs film deal", "Ford Motor recalls trucks"],
     ["SR", "C Spire Wins 2026 Precisely AI-Ready Data Award", "Spire Inc. declares dividend"],
+    [
+      "ODFL",
+      "Old Dominion vs. State College home game preview",
+      "Old Dominion Freight Line expands",
+    ],
+    ["TILE", "Music app brings back the interface users missed", "Interface, Inc. opens a plant"],
+    ["WHD", "Investigation near West Cactus Road", "Cactus Wellhead opens a facility"],
+    ["R", "Ryder Taylor wins college swimming title", "Ryder System launches a new service"],
+    ["T", "AT&T employee from Ohio files for Chapter 13 bankruptcy", "AT&T announces layoffs"],
     [
       "ON",
       "Vacuum Regeneration Systems Market Forecast Points Higher by 2035 on Semiconductor Capacity Expansion",
@@ -58,6 +68,64 @@ test("people, other businesses and ordinary words are not the listed issuers", (
   assert.deepEqual(tickers("Cummins, Inc. reports earnings"), ["CMI"]);
   assert.deepEqual(tickers("Waters shares rise on guidance"), ["WAT"]);
   assert.deepEqual(tickers("Williams-Sonoma raises guidance"), ["WSM"]);
+});
+
+test("short names retain issuer context and other mentions survive a personal filing", () => {
+  assert.deepEqual(tickers("Old Dominion raises guidance"), ["ODFL"]);
+  assert.deepEqual(tickers("Old Dominion posts record revenue"), ["ODFL"]);
+  assert.deepEqual(tickers("Cactus declares dividend"), ["WHD"]);
+  assert.deepEqual(tickers("Interface posts fourth quarter earnings"), ["TILE"]);
+  assert.deepEqual(tickers("Ryder declares a quarterly cash dividend"), ["R"]);
+  assert.deepEqual(tickers("Old Dominion posts a late comeback win"), []);
+  assert.deepEqual(tickers("Old Dominion announces football roster changes"), []);
+  assert.deepEqual(tickers("Old Dominion reports its quarterly profit"), ["ODFL"]);
+  assert.deepEqual(tickers("Old Dominion Freight expands its fleet"), ["ODFL"]);
+  assert.deepEqual(tickers("Interface shares rise"), ["TILE"]);
+  assert.deepEqual(tickers("Cactus, Inc. opens new headquarters"), ["WHD"]);
+  assert.deepEqual(tickers("Ryder announces a fleet expansion"), ["R"]);
+  assert.deepEqual(tickers("AT&T employees stage a walkout"), ["T"]);
+  assert.deepEqual(tickers("AT&T employee files for bankruptcy after AT&T cuts jobs"), ["T"]);
+  assert.deepEqual(tickers("Microsoft worker files for personal bankruptcy"), []);
+});
+
+test("a known issuer anchors abbreviated names in lists on collection and republication", () => {
+  const now = Date.parse("2027-01-02T13:00:00Z");
+  for (const [title, added, peers] of [
+    ["Shares of Fifth Third Bancorp or SouthState Bank pay dividends", "SSB", ["FITB"]],
+    ["Cava and e.l.f. expand abroad", "ELF", ["CAVA"]],
+    ["Toy recall: Target, Amazon warn customers", "TGT", ["AMZN"]],
+    ["Shares of Duke Energy or AEP pay dividends", "AEP", ["DUK"]],
+    ["A portfolio in UDR, Example Bank and Agree Realty pays dividends", "UDR", ["ADC"]],
+    ["Portfolio in Spire and Bank OZK pays $600", "SR", ["OZK"]],
+    ["New tariffs affect CarMax, Lithia and AutoNation", "LAD", ["AN", "KMX"]],
+  ] as const) {
+    assert.deepEqual(tickers(title).sort(), [added, ...peers].sort(), title);
+    const report = makeReport(
+      title,
+      "https://example.test/1",
+      "Wire",
+      new Date(now).toISOString(),
+      now,
+    )!;
+    const id = STOCKS.find((s) => s.ticker === added)!.beat_id;
+    const prior = {
+      ...report,
+      candidates: report.candidates.filter((candidate) => candidate !== id),
+    };
+    assert.deepEqual(screenPriorReports([prior]), [report], title);
+  }
+  assert.deepEqual(tickers("Cava and e.l.f. Beauty open stores").sort(), ["CAVA", "ELF"]);
+  assert.deepEqual(tickers("SouthState Bank and South State Bank are the same issuer"), ["SSB"]);
+  assert.deepEqual(tickers("SouthState Bankers League play tonight"), []);
+  assert.deepEqual(tickers("CAVA AND E.L.F. OPEN STORES").sort(), ["CAVA", "ELF"]);
+  assert.deepEqual(tickers("Cava and elf illustrations featured at festival"), ["CAVA"]);
+  assert.deepEqual(tickers("Story of a sprite and e.l.f. expands"), []);
+  assert.deepEqual(tickers("Recall notices target Amazon sellers"), ["AMZN"]);
+  assert.deepEqual(tickers("Recall hits price target, Amazon shares fall"), ["AMZN"]);
+  assert.deepEqual(tickers("Shares of Duke Energy fall as AEP conference opens"), ["DUK"]);
+  assert.deepEqual(tickers("C Spire and Bank OZK sign a contract"), ["OZK"]);
+  assert.deepEqual(tickers("Lithia Springs and Microsoft announce a data center"), ["MSFT"]);
+  assert.deepEqual(tickers("CarMax and Lithia Springs sign a water agreement"), ["KMX"]);
 });
 
 test("Dow futures do not stand in for Dow Inc", () => {

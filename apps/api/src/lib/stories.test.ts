@@ -50,6 +50,147 @@ test("rewritten reports keep the first story, alternate publishers and stable ti
     0,
   );
 });
+test("publisher comparison counts are not deal quantities in controlling stake rewrites", () => {
+  const first = story(
+    "Ford moves to acquire controlling interest in parent company of Harbor Motors",
+    "Daily",
+    119,
+  );
+  const title = "Ford agrees to acquire controlling stake in Harbor Motors owner";
+  const recap = story(title + ": 6 outlets compared", "Wire", 10);
+  const combined = deduplicate([first], [recap]);
+  assert.equal(combined.length, 1);
+  assert.equal(combined[0]?.also_reported_by?.[0]?.title, recap.title);
+  assert.deepEqual(deduplicate(combined, [recap]), combined);
+  for (const other of [
+    title.replace("Harbor", "Island"),
+    title.replace("controlling", "minority"),
+    title.replace("agrees to acquire", "considers acquiring"),
+    title + " for $75m: 6 outlets compared",
+    title + " with 6 outlets",
+  ])
+    assert.equal(deduplicate([first], [story(other, "Wire")]).length, 2, other);
+});
+
+test("government award rewrites retain the first source, amount and publication clock", () => {
+  const rows = [
+    "What is the Pentagon's no-bid Ford deal? Up to $1.75 billion",
+    "Pentagon Ford deal: $1.75 Billion No-Bid Award Precedes CEO Visit",
+    "Pentagon’s No-Bid Ford Deal Could Reach $1.75 Billion",
+    "Pentagon Awards Ford Contract Worth Up to 1.75 Billion Dollars",
+    "Pentagon No-Bid Ford Contract: What It Is Worth and Why It Faces Questions",
+  ].map((text, i) => story(text, "Desk " + i, 50 - i * 10));
+  const grouped = deduplicate([], rows.slice().reverse());
+  assert.equal(grouped.length, 1);
+  const [lead, ...copies] = rows;
+  assert.equal(grouped[0]!.id, lead!.id);
+  assert.equal(grouped[0]!.published_at, lead!.published_at);
+  assert.equal(grouped[0]!.first_seen_at, lead!.first_seen_at);
+  assert.deepEqual(
+    grouped[0]!.also_reported_by?.map((x) => x.url),
+    copies.map((x) => x.url),
+  );
+  assert.deepEqual(deduplicate(grouped, rows), grouped);
+});
+
+test("an omitted contract value cannot bridge different amounts, even on the next refresh", () => {
+  const bare = story("NASA no-bid Ford deal faces questions", "Daily", 40);
+  const award = story("Ford wins no-bid NASA contract for $150m", "Wire", 30);
+  const other = story("Ford wins no-bid NASA contract for $175m", "Morning", 20);
+  const first = deduplicate([], [bare, award]);
+  assert.equal(first.length, 1);
+  assert.equal(deduplicate(first, [other]).length, 2);
+  assert.equal(deduplicate([], [bare, award, other]).length, 2);
+  const generic = story("NASA awards Ford a $150m contract", "Post", 50);
+  const later = { ...bare, published_at: iso(now - 10 * 60_000) };
+  assert.equal(deduplicate([generic], [later]).length, 2);
+  const corroborated = deduplicate([generic], [award]);
+  assert.equal(corroborated.length, 1);
+  assert.equal(deduplicate(corroborated, [later]).length, 1);
+  assert.equal(deduplicate([generic], [award, later]).length, 1);
+});
+
+test("similar contracts with new facts or a different outcome stay separate", () => {
+  const lead = story("Ford wins Pentagon no-bid contract for $2bn", "Wire", 40);
+  for (const title of [
+    "Ford wins Pentagon no-bid contract for €2bn",
+    "Ford wins Pentagon no-bid contract for $2.3bn",
+    "Ford wins Pentagon no-bid contract for $2bn, $25m paid so far",
+    "Ford wins NASA no-bid contract for $2bn",
+    "Pentagon cancels Ford no-bid contract for $2bn",
+    "Ford no-bid Pentagon contract for $2bn: Why it was canceled",
+    "Ford no-bid Pentagon contract for $2bn: Why it was rejected",
+    "Ford no-bid Pentagon contract for $2bn: Why it was proposed",
+    "Ford no-bid Pentagon contract for $2bn: What delayed the award",
+    "Ford no-bid Pentagon contract for $2bn: How it was extended",
+    "Pentagon may award Ford no-bid contract for $2bn",
+    "Pentagon denies Ford no-bid contract for $2bn",
+    "Pentagon extends Ford no-bid contract for $2bn",
+    "Ford wins second Pentagon no-bid contract for $2bn",
+  ])
+    assert.equal(deduplicate([lead], [story(title, "Daily", 30)]).length, 2, title);
+  const copy = story("Ford awarded $2 billion no-bid Pentagon deal", "Daily", 5);
+  assert.equal(deduplicate([lead], [copy]).length, 1);
+  assert.equal(deduplicate([lead], [{ ...copy, source: lead.source }]).length, 2);
+  assert.equal(deduplicate([lead], [{ ...copy, published_at: iso(now - 4 * 3600_000) }]).length, 2);
+  const forms = ["truck", "battery"].map((kind, i) =>
+    story(`Ford wins Pentagon no-bid ${kind} contract for $2bn`, "Daily " + i),
+  );
+  assert.equal(deduplicate([], forms).length, 2);
+});
+
+test("near-simultaneous growth roundups need the same companies, topic and compatible year", () => {
+  const issuers = STOCKS.filter((s) => ["HD", "ELF", "CAVA"].includes(s.ticker)).map(
+    (s) => s.beat_id,
+  );
+  const headline = (label: string, source: string, minutes = 4) => ({
+    ...story("Home Depot, Cava and e.l.f. " + label, source, minutes),
+    candidates: issuers,
+  });
+  const base = headline("Beauty Expand Growth Plans", "Daily");
+  const copy = headline("Beauty Expand Growth Plans for 2027", "Wire", 3);
+  const recap = headline("Expand Despite Market Headwinds", "Evening", 2);
+  const rows = deduplicate([], [base, copy, recap]);
+  assert.equal(rows.length, 1);
+  assert.equal(
+    deduplicate(rows, [headline("Beauty Expand Growth Plans for 2028", "New")]).length,
+    2,
+  );
+  assert.equal(
+    deduplicate([base], [headline("Expand Despite Market Headwinds", "New", 30)]).length,
+    2,
+  );
+  assert.equal(deduplicate([base], [headline("Expand Recall of Faulty Goods", "New")]).length, 2);
+  assert.equal(deduplicate([base], [headline("May Expand Growth Plans", "New")]).length, 2);
+  assert.equal(
+    deduplicate([base], [headline("Beauty to expand growth plans after recall", "New")]).length,
+    2,
+  );
+  assert.equal(deduplicate([base], [{ ...copy, candidates: issuers.slice(1) }]).length, 2);
+});
+
+test("monthly loss recaps need matching incident details, not just a shared ticker", () => {
+  const lead = story(
+    "March crypto hacker losses fall to $130 million, Ford Spring Festival attack largest single case",
+    "Daily",
+    10,
+  );
+  const copy = story(
+    "Ford's Spring Festival hack topped March crypto losses, researchers say",
+    "Wire",
+    8,
+  );
+  assert.equal(deduplicate([lead], [copy]).length, 1);
+  for (const title of [
+    copy.title.replace("March", "May"),
+    copy.title.replace("Spring Festival", "New Year"),
+    copy.title.replace("Spring Festival", "Summer Festival"),
+    copy.title.replace("topped", "did not top"),
+  ]) {
+    assert.equal(deduplicate([lead], [{ ...copy, title }]).length, 2, title);
+  }
+});
+
 test("recall counts keep their scale when publishers abbreviate thousands", () => {
   const lead = story("Ford recalls 25K trucks over faulty brakes", "Motor Wire", 30);
   const copy = story("Ford recalls 25,000 trucks over faulty brakes", "Morning Post", 20);
