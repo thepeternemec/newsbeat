@@ -52,5 +52,14 @@ test("RSS and Atom preserve publication timestamps and source URLs", () => {
   );
   assert.equal(rows[0]!.publisher, "Example News");
   assert.equal(rows[0]!.url, "https://example.test/story");
-  assert.ok(rows[0]!.published_at);
+  assert.equal(rows[0]!.published_at, "2026-12-28T11:00:00.000Z");
+});
+
+test("Atom prefers published over updated when updated comes first", () => {
+  const rows = parseFeed(
+    '<feed><entry><title>Meridian Rail opens coastal freight corridor</title><link href="https://example.test/coastal-freight"/><updated>2026-12-28T11:30:00Z</updated><published>2026-12-28T11:00:00Z</published></entry></feed>',
+    "Example News",
+  );
+  assert.equal(rows[0]!.url, "https://example.test/coastal-freight");
+  assert.equal(rows[0]!.published_at, "2026-12-28T11:00:00.000Z");
 });
