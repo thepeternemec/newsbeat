@@ -118,7 +118,7 @@ const reviewIds = new Set(
       shortForms.has(s.label) ||
       explicitOnly.has(s.ticker) ||
       ambiguousSymbols.has(s.ticker) ||
-      ["V", "RS", "NDAQ", "DOW", "KO", "ETN", "NE", "INTC", "GOOGL", "GOOG", "CRI"].includes(
+      ["V", "F", "RS", "NDAQ", "DOW", "KO", "ETN", "NE", "INTC", "GOOGL", "GOOG", "CRI"].includes(
         s.ticker,
       ),
   ).map((s) => s.beat_id),

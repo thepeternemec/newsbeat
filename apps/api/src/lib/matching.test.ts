@@ -26,6 +26,7 @@ test("people, other businesses and ordinary words are not the listed issuers", (
       "PM backs Cummins amid explosive Sandpaper allegations",
       "Cummins recalls diesel engines",
     ],
+    ["F", "Harrison Ford signs film deal", "Ford Motor recalls trucks"],
     ["SR", "C Spire Wins 2026 Precisely AI-Ready Data Award", "Spire Inc. declares dividend"],
     [
       "ON",
